@@ -12,6 +12,8 @@
 #![deny(missing_docs, clippy::print_stdout, clippy::print_stderr, clippy::exit)]
 #![deny(clippy::arithmetic_side_effects)]
 
+pub mod batch;
+
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
