@@ -7,9 +7,10 @@ use slaps::{DecodeError, MAX_BYTES, Plan, ready};
 use std::io::{self, Read, Write};
 use std::process::ExitCode;
 
-const USAGE: &str = "slaps frontier < plan.json\nRead one JSON object containing tasks and completed IDs from stdin.\nUse --schema to inspect the contracts, --help for help or --human (alias --humanize) for text.";
-const SCHEMAS: [(&str, &str); 5] = [
+const USAGE: &str = "slaps frontier < plan.json\nRead one JSON object containing tasks and completed IDs from stdin.\nslaps replay < evidence.json\nRecover the next batch and unresolved actions from one offline record.\nUse --schema to inspect the contracts, --help for help or --human (alias --humanize) for text.";
+const SCHEMAS: [(&str, &str); 6] = [
     ("frontier", include_str!("../schemas/frontier.json")),
+    ("replay", include_str!("../schemas/replay.json")),
     ("plan", include_str!("../schemas/plan.json")),
     ("error", include_str!("../schemas/error.json")),
     ("help", include_str!("../schemas/help.json")),
@@ -28,7 +29,7 @@ fn schemas() -> Result<Value, Failure> {
     Ok(Value::Object(all))
 }
 
-fn frontier(human: bool) -> Result<String, Failure> {
+fn read_input() -> Result<Vec<u8>, Failure> {
     let mut input = Vec::new();
     let limit = u64::try_from(MAX_BYTES)
         .ok()
@@ -39,7 +40,11 @@ fn frontier(human: bool) -> Result<String, Failure> {
         .take(limit)
         .read_to_end(&mut input)
         .map_err(|_| Failure("io", "could not read standard input".into()))?;
-    let plan = Plan::from_json(&input).map_err(|error| {
+    Ok(input)
+}
+
+fn frontier(human: bool) -> Result<String, Failure> {
+    let plan = Plan::from_json(&read_input()?).map_err(|error| {
         let code = if matches!(error, DecodeError::TooLarge) {
             "too_large"
         } else {
@@ -68,18 +73,19 @@ fn run(args: &[String], human: bool) -> Result<String, Failure> {
         .filter(|s| !matches!(*s, "--human" | "--humanize"))
         .collect();
     match words.as_slice() {
+        ["replay"] => replay(human),
         ["frontier"] => frontier(human),
-        ["--help"] | ["frontier", "--help"] if human => Ok(USAGE.into()),
-        ["--help"] | ["frontier", "--help"] => Ok(json!({
+        ["--help"] | ["frontier" | "replay", "--help"] if human => Ok(USAGE.into()),
+        ["--help"] | ["frontier" | "replay", "--help"] => Ok(json!({
             "event": "help",
-            "_schema": {"id": "slaps.help", "version": "1.0.0"},
+            "_schema": {"id": "slaps.help", "version": "1.1.0"},
             "usage": USAGE,
             "schemas": schemas()?
         })
         .to_string()),
         ["--schema"] => Ok(json!({
             "event": "schema",
-            "_schema": {"id": "slaps.schema", "version": "1.0.0"},
+            "_schema": {"id": "slaps.schema", "version": "1.1.0"},
             "schemas": schemas()?
         })
         .to_string()),
@@ -144,4 +150,34 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+fn replay(human: bool) -> Result<String, Failure> {
+    use slaps::replay::{ReplayError, recover};
+
+    let decision = recover(&read_input()?).map_err(|error| {
+        let code = if matches!(error, ReplayError::TooLarge) {
+            "too_large"
+        } else {
+            "invalid_input"
+        };
+        Failure(code, error.to_string())
+    })?;
+    if human {
+        let mut lines = vec![format!("Revision {}", decision.revision)];
+        lines.extend(decision.selected.iter().map(|id| format!("Selected {id}")));
+        for event in decision.unresolved {
+            lines.push(format!(
+                "Reconcile {} attempt {} action {} ({:?})",
+                event.task, event.number, event.action, event.phase
+            ));
+        }
+        return Ok(lines.join("\n"));
+    }
+    Ok(json!({
+        "_schema":{"id":"slaps.replay","version":"1.0.0"},
+        "event":"replay", "revision":decision.revision,
+        "selected":decision.selected, "unresolved":decision.unresolved
+    })
+    .to_string())
 }

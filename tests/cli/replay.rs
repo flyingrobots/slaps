@@ -38,7 +38,7 @@ fn compare_restart(count: usize, expected: &[&str]) {
     let mut snapshot = evidence["plan"].clone();
     let plan: Plan = serde_json::from_value(snapshot.clone()).unwrap();
     let state = reduce(&plan, Revision(7), &events).unwrap();
-    assert!(state.rejections().is_empty());
+    assert_eq!(state.rejections(), []);
     let mut schedule = Schedule {
         resources: [
             (
@@ -106,7 +106,7 @@ fn after_completion() {
 fn rejects(input: &str) {
     let out = call(&["replay"], input);
     assert_eq!(out.status.code(), Some(2));
-    assert!(out.stdout.is_empty());
+    assert_eq!(out.stdout, Vec::<u8>::new());
     assert_eq!(checked(&out.stderr, "error")["code"], "invalid_input");
 }
 
@@ -142,4 +142,49 @@ fn failed_action_needs_explicit_retry() {
     let result = checked(&out.stdout, "replay");
     assert_eq!(result["selected"], json!(["docs", "test"]));
     assert_eq!(result["unresolved"], json!([record["events"][1]]));
+}
+
+#[test]
+fn rejects_every_incomplete_byte_prefix() {
+    let bytes = RECORD.trim_end().as_bytes();
+    for cut in 0..bytes.len() {
+        assert!(
+            slaps::replay::recover(bytes.split_at(cut).0).is_err(),
+            "cut at byte {cut}"
+        );
+    }
+}
+
+#[test]
+fn rejects_non_string_phase() {
+    let mut history = interrupted(4);
+    history["events"][3]["phase"] = json!({"completed":null});
+    rejects(&history.to_string());
+}
+
+#[test]
+fn rejects_unknown_format_and_invalid_schedule() {
+    let mut evidence = interrupted(4);
+    evidence["version"] = json!(2);
+    rejects(&evidence.to_string());
+    let mut evidence = interrupted(3);
+    evidence["requirements"][0]["resource"] = json!("missing");
+    rejects(&evidence.to_string());
+    let mut evidence = interrupted(3);
+    evidence["resources"][0]["used"] = json!(3);
+    rejects(&evidence.to_string());
+}
+
+#[test]
+fn redelivery_does_not_duplicate_completion() {
+    let mut evidence = interrupted(4);
+    let last = evidence["events"][3].clone();
+    evidence["events"].as_array_mut().unwrap().push(last);
+    evidence["event_count"] = json!(5);
+    let out = call(&["replay"], &evidence.to_string());
+    assert!(out.status.success());
+    assert_eq!(
+        checked(&out.stdout, "replay")["selected"],
+        json!(["check", "docs"])
+    );
 }

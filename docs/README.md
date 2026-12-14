@@ -21,15 +21,37 @@ On invalid arguments, invalid input or a read failure, the CLI exits with status
 
 If the reader closes its pipe or a Unix output descriptor is read-only, the CLI reports `io` on standard error, or a text diagnostic in human mode. On Unix, SLAPS duplicates the output descriptor for the write and requires one free descriptor. Other platforms rely on the errors their standard output stream exposes. If standard error also fails, rely on the exit status.
 
-## Execution recovery
+## Replay an interruption offline
 
-The first experiment asks whether independent work can advance when a worker is waiting and whether a fresh coordinator can reconstruct the next safe action.
+Use `slaps replay` to reconstruct a proposed batch from one recorded decision point. It never contacts workers, reserves resources or retries actions. From the repository root, run the [recorded example](../examples/replay.json) after fetching locked dependencies.
 
-1. Compute ready tasks from hard prerequisites and completions. Reject invalid plans before scheduling.
-2. Admit compatible work under resource limits without adding dependency edges.
-3. Keep the identity of each attempt and distinguish work waiting on an external event from completed work.
-4. Replay a recorded interruption. Show what resumed, what still needs judgment and what evidence is missing.
+```sh
+cargo run --quiet --locked --offline -- replay < examples/replay.json
+```
 
-The [formal specification](https://github.com/flyingrobots/TASKS/blob/main/docs/formal-spec.md) describes the wider runtime. The early slices use local data only. Eligibility carries no permission to act.
+_Listing 1. Replay the completion of action 42._
 
-During a pilot, log operator suggestions separately. Defer UI changes to the retrospective.
+```json
+{"_schema":{"id":"slaps.replay","version":"1.0.0"},"event":"replay","revision":7,"selected":["check","docs"],"unresolved":[]}
+```
+
+_Listing 2. Completing `build` makes `check` ready. It takes the last runner slot before `test`. The held index lock blocks `lint`._
+
+The [restart tests](../tests/cli/replay.rs) compare two fresh processes against the in-memory reducer and selector at each interruption. With only the first three deliveries recorded, `build` is waiting. The [replay result](../schemas/replay.json) lists action 42 under `unresolved` and selects `docs` and `test`. The same tasks can proceed before acknowledgment and during execution.
+
+### Capture a decision point
+
+Send one UTF-8 JSON object of at most 1,048,576 bytes, including whitespace. Use the example's field names. Supply every field and omit extras.
+
+1. Set `version` to 1. Bind a numeric `revision` to the initial `plan` using the frontier input contract. Keep hard prerequisites and initial completions separate from later observations.
+2. Retain every delivery in `events` in arrival order. Set `event_count` to the expected number of deliveries, including exact repeats. The limit is 65,536 deliveries within the byte budget. Event IDs identify observations and need no numerical ordering.
+3. Record `requested` before sending an action. Keep the same revision, task, attempt `number` and `action` across updates. Give distinct deliveries unique IDs. Use unsigned 64-bit integers for revision, event ID, attempt number and action. Start attempts at one. A retry after `waiting` or `failed` needs the next number and a fresh action. Preserve earlier attempts.
+4. Capture current `resources` including all existing occupancy. Give each resource a unique name using the task ID syntax. A lock requires `held`. A pool requires positive `capacity` and `used` between zero and capacity. In `requirements`, declare each task and resource pair once with positive `units` up to capacity, one for a lock. Use unsigned 32-bit quantities. Omitted requirements cost nothing.
+
+The current `requested`, `running`, `waiting` and `failed` actions remain unresolved until an explicit update or permitted retry. Only `completed` releases successors. Both output lists follow task ID order. The help and schema records now use version 1.1.0 to include the replay result.
+
+### Limits of the experiment
+
+A torn JSON object, mismatched count, rejected event or inconsistent schedule returns `invalid_input` with no proposal. Reconcile the evidence before proceeding. A valid older snapshot or a rewritten log with a matching count can pass. The caller must verify freshness, completeness, plan identity and occupancy independently. This experiment tests replay from a supplied file. It provides no durable writer, crash-safe publication or guarantee about external effects.
+
+The [formal specification](https://github.com/flyingrobots/TASKS/blob/main/docs/formal-spec.md) describes the wider runtime. During a pilot, log operator suggestions separately. Defer UI changes to the retrospective.
