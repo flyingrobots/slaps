@@ -90,6 +90,38 @@ fn run(args: &[String], human: bool) -> Result<String, Failure> {
     }
 }
 
+// Rust's standard output wrapper treats a bad descriptor as a successful
+// write. A File over a duplicate preserves the actual write result on Unix.
+#[cfg(unix)]
+fn emit(message: &str) -> io::Result<()> {
+    use std::os::fd::AsFd;
+
+    let fd = io::stdout().as_fd().try_clone_to_owned()?;
+    writeln!(std::fs::File::from(fd), "{message}")
+}
+
+#[cfg(not(unix))]
+fn emit(message: &str) -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    writeln!(stdout, "{message}")?;
+    stdout.flush()
+}
+
+fn report(Failure(code, message): Failure, human: bool) {
+    let line = if human {
+        message
+    } else {
+        json!({
+            "event": "error",
+            "_schema": {"id": "slaps.error", "version": "1.0.0"},
+            "code": code,
+            "message": message
+        })
+        .to_string()
+    };
+    let _ = writeln!(io::stderr().lock(), "{line}");
+}
+
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os()
         .skip(1)
@@ -99,17 +131,16 @@ fn main() -> ExitCode {
         .iter()
         .any(|s| matches!(s.as_str(), "--human" | "--humanize"));
     match run(&args, human) {
-        Ok(message) => match writeln!(io::stdout().lock(), "{message}") {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(_) => ExitCode::FAILURE,
-        },
-        Err(Failure(code, message)) => {
-            let line = if human {
-                message
-            } else {
-                json!({"event":"error","_schema":{"id":"slaps.error","version":"1.0.0"},"code":code,"message":message}).to_string()
-            };
-            let _ = writeln!(io::stderr().lock(), "{line}");
+        Ok(message) if emit(&message).is_ok() => ExitCode::SUCCESS,
+        Ok(_) => {
+            report(
+                Failure("io", "could not write standard output".into()),
+                human,
+            );
+            ExitCode::FAILURE
+        }
+        Err(failure) => {
+            report(failure, human);
             ExitCode::from(2)
         }
     }

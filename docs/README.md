@@ -19,6 +19,8 @@ Use `--human` or `--humanize` for plain text help, task IDs or diagnostics. The 
 
 On invalid arguments, invalid input or a read failure, the CLI exits with status 2 and sends one [error record](../schemas/error.json) to standard error in machine mode. Standard output stays empty. Inspect `code` to distinguish `usage`, `too_large`, `invalid_input`, `invalid_plan` and `io`. A failed standard output write exits with status 1. Discard any incomplete output.
 
+If the reader closes its pipe or a Unix output descriptor is read-only, the CLI reports `io` on standard error, or a text diagnostic in human mode. On Unix, SLAPS duplicates the output descriptor for the write and requires one free descriptor. Other platforms rely on the errors their standard output stream exposes. If standard error also fails, rely on the exit status.
+
 ## Execution recovery
 
 The first experiment asks whether independent work can advance when a worker is waiting and whether a fresh coordinator can reconstruct the next safe action.
