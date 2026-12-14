@@ -103,12 +103,13 @@ fn help_and_schema_identify_all_machine_contracts() {
     for (args, event) in [
         (vec!["--help"], "help"),
         (vec!["frontier", "--help"], "help"),
+        (vec!["replay", "--help"], "help"),
         (vec!["--schema"], "schema"),
     ] {
         let out = call(&args, "");
         assert!(out.status.success() && out.stderr.is_empty());
         let v = checked(&out.stdout, event);
-        for key in ["frontier", "plan", "error", "help", "schema"] {
+        for key in ["frontier", "plan", "replay", "error", "help", "schema"] {
             let published: Value =
                 serde_json::from_slice(&std::fs::read(format!("schemas/{key}.json")).unwrap())
                     .unwrap();
@@ -163,3 +164,6 @@ fn reports_read_only_output_descriptor() {
         assert_output_failure(file.into(), human);
     }
 }
+
+#[path = "cli/replay.rs"]
+mod replay;

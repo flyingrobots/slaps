@@ -63,7 +63,10 @@ pub struct Attempt<'a> {
 }
 
 /// The observed phase of an attempt.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(
+    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Deserialize, serde::Serialize,
+)]
+#[serde(rename_all = "lowercase")]
 pub enum Phase {
     /// An action is outstanding.
     Requested,

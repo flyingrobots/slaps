@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:slaps:replay:1.0.0",
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-zA-Z0-9._#:/-]{1,128}$"},
+    "number": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}
+  },
+  "type": "object",
+  "required": ["_schema", "event", "revision", "selected", "unresolved"],
+  "additionalProperties": false,
+  "properties": {
+    "_schema": {"const": {"id": "slaps.replay", "version": "1.0.0"}},
+    "event": {"const": "replay"},
+    "revision": {"$ref": "#/$defs/number"},
+    "selected": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/id"}
+    },
+    "unresolved": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "revision", "task", "number", "action", "phase"],
+        "properties": {
+          "id": {"$ref": "#/$defs/number"},
+          "revision": {"$ref": "#/$defs/number"},
+          "task": {"$ref": "#/$defs/id"},
+          "number": {"$ref": "#/$defs/number", "minimum": 1},
+          "action": {"$ref": "#/$defs/number"},
+          "phase": {"enum": ["requested", "running", "waiting", "failed"]}
+        }
+      }
+    }
+  }
+}

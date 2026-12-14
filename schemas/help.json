@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:slaps:help:1.0.0",
+  "$id": "urn:slaps:help:1.1.0",
   "type": "object",
   "properties": {
     "event": {
@@ -13,7 +13,7 @@
           "const": "slaps.help"
         },
         "version": {
-          "const": "1.0.0"
+          "const": "1.1.0"
         }
       },
       "required": [
@@ -29,6 +29,9 @@
     "schemas": {
       "type": "object",
       "properties": {
+        "replay": {
+          "type": "object"
+        },
         "frontier": {
           "type": "object"
         },
@@ -46,6 +49,7 @@
         }
       },
       "required": [
+        "replay",
         "frontier",
         "error",
         "plan",
