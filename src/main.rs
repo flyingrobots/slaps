@@ -8,10 +8,11 @@ use std::io::{self, Read, Write};
 use std::process::ExitCode;
 
 mod commands;
+pub mod generated;
 #[cfg(unix)]
 mod receipt;
 
-// Wesley enables serde_json's insertion-order maps. Keep the CLI's original
+// Keep the CLI stable across serde_json feature combinations with
 // sorted keys, including nested objects in discovery and replay responses.
 fn machine(mut record: Value) -> String {
     record.sort_all_objects();
@@ -118,9 +119,7 @@ fn main() -> ExitCode {
         .skip(1)
         .map(|s| s.to_string_lossy().into_owned())
         .collect();
-    let human = args
-        .iter()
-        .any(|s| matches!(s.as_str(), "--human" | "--humanize"));
+    let human = args.iter().any(|s| generated::human_flag(s));
     match commands::run(&args, human) {
         Ok(status) => ExitCode::from(status),
         Err(failure) => {

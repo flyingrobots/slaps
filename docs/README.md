@@ -15,7 +15,7 @@ The [plan schema](../schemas/plan.json) describes the JSON shape. The library al
 
 A successful command exits with status 0 and prints one JSON Lines record on standard output. The [frontier record](../schemas/frontier.json) lists ready IDs in ascending ASCII order. An empty graph and a fully completed graph both return an empty array. Readiness alone grants no permission to act. The caller must account for work already in progress and any resource restrictions.
 
-Use `--human` or `--humanize` for plain text help, task IDs or diagnostics. Run `slaps --help`, `slaps frontier --help` or `slaps replay --help` to see usage and the [public stream schemas](../schemas) in one JSON record. The `--schema` option always returns JSON. At startup Rust lowers the [embedded Wesley declaration](../schemas/slaps.graphql) to Wesley IR and then CLI canon. Command lookup, handler selection and help use that declaration. No JavaScript or Python runtime is required.
+Use `--human` or `--humanize` for plain text help, task IDs or diagnostics. Run `slaps --help`, `slaps frontier --help` or `slaps replay --help` to see usage and the [public stream schemas](../schemas) in one JSON record. The `--schema` option always returns JSON. SLAPS uses [generated Rust code](../src/generated.rs) for argument parsing, command lookup and the Unix Parley-vous declaration. Running SLAPS requires no Wesley compiler, JavaScript or Python runtime.
 
 On invalid arguments, invalid input or a read failure, the CLI exits with status 2 and sends one [error record](../schemas/error.json) to standard error in machine mode. Standard output stays empty. Inspect `code` to distinguish `usage`, `too_large`, `invalid_input`, `invalid_plan` and `io`. A failed standard output write exits with status 1. Discard any incomplete output.
 
@@ -77,3 +77,21 @@ The writer records a SHA-256 digest of complete, in-limit stdin, including malfo
 Set `PARLEY_VOUS_HISTORY` to the absolute path of the dedicated directory. When unset, Parley-vous uses an existing `parley-vous/history` directory under the state directory if present. The default retention window spans 14 UTC days including today. Set `PARLEY_VOUS_HISTORY_DAYS` to a whole number from 1 to 36,500 to change the window. Use `PARLEY_VOUS_HISTORY=off` to disable shared history and its cleanup. Check the files for delivery because adapter warnings stay off the public streams.
 
 If the writer cannot start, SLAPS reports `io` and exits 2. A receipt failure during finalization can also produce `io` after stdout was written. Discard output on a nonzero exit. If the command itself fails, its original status and diagnostic take precedence. These records provide local observations with no guarantee of crash recovery or external execution.
+
+## Regenerate the CLI
+
+Edit the [Wesley declaration](../schemas/slaps.graphql). From the repository root, use Cargo and `jq` to run the `wesley-cli-rust` revision pinned in the [Cargo manifest](../Cargo.toml).
+
+```sh
+metadata=$(cargo metadata --locked --format-version 1 | jq -e '.packages[] | select(.name == "wesley-cli-rust")') &&
+  manifest=$(printf '%s' "$metadata" | jq -er '.manifest_path') &&
+  revision=$(printf '%s' "$metadata" | jq -er '.source | split("#")[1]') &&
+  generator="target/wesley-${revision:?}" &&
+  cargo build --locked --manifest-path "${manifest:?}" --bin wesley-cli-rust --target-dir "$generator" &&
+  "$generator/debug/wesley-cli-rust" --parley-vous schemas/slaps.graphql -o src/generated.rs &&
+  cargo test --locked --test generated
+```
+
+_Listing 4. The tests verify the command fingerprint and compare the generated file byte for byte with the pinned generator’s output._
+
+Review and commit the declaration and generated code together. SLAPS supplies the [domain handlers](../src/commands.rs) and [receipt privacy rules](../src/receipt.rs).

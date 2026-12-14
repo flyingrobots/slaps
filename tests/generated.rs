@@ -11,3 +11,13 @@ fn generated_binding_carries_the_declared_canon_fingerprint() {
         "src/generated.rs must carry the Wesley CLI fingerprint {digest}"
     );
 }
+
+#[test]
+fn generated_binding_matches_the_pinned_parley_vous_emitter_byte_for_byte() {
+    let expected = wesley_cli_rust::generate(
+        include_str!("../schemas/slaps.graphql"),
+        wesley_cli_rust::Target::ParleyVous,
+    )
+    .unwrap();
+    assert_eq!(include_str!("../src/generated.rs"), expected);
+}

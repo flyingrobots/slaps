@@ -1,23 +1,40 @@
-//! Resolve command paths from the embedded Wesley declaration.
-use super::{Failure, frontier, replay};
+//! Connect the generated command parser to SLAPS discovery and domain handlers.
+use super::{Failure, frontier, generated, replay};
 use serde_json::json;
-use wesley_cli_canon::{CanonV1, CommandSpec};
 
-fn invalid_declaration() -> Failure {
-    Failure("internal", "invalid embedded command declaration".into())
+type Execution = Result<(String, serde_json::Value), Failure>;
+
+struct Handler {
+    input: &'static str,
+    execute: fn(&[u8], bool) -> Execution,
 }
 
-fn usage(canon: &CanonV1) -> Result<String, Failure> {
+fn handler(command: &generated::Command) -> Result<Handler, Failure> {
+    match command.args_type {
+        "FrontierArgs" => Ok(Handler {
+            input: "plan.json",
+            execute: frontier,
+        }),
+        "ReplayArgs" => Ok(Handler {
+            input: "evidence.json",
+            execute: replay,
+        }),
+        _ => Err(Failure(
+            "internal",
+            "invalid embedded command declaration".into(),
+        )),
+    }
+}
+
+fn usage() -> Result<String, Failure> {
     let mut lines = Vec::new();
-    for command in &canon.commands {
-        let input = match command.args_type.as_str() {
-            "FrontierArgs" => "plan.json",
-            "ReplayArgs" => "evidence.json",
-            _ => return Err(invalid_declaration()),
-        };
+    for command in generated::COMMANDS {
+        let input = handler(command)?.input;
         lines.push(format!(
             "{} {} < {input}\n{}",
-            canon.tool.name, command.id, command.intent
+            generated::TOOL,
+            command.id,
+            command.intent
         ));
     }
     lines.push("Use --schema to inspect the contracts, --help for help or --human (alias --humanize) for text.".into());
@@ -25,22 +42,15 @@ fn usage(canon: &CanonV1) -> Result<String, Failure> {
 }
 
 pub(super) fn run(args: &[String], human: bool) -> Result<u8, Failure> {
-    let ir = wesley_core::lower_schema_sdl(include_str!("../schemas/slaps.graphql"))
-        .map_err(|_| invalid_declaration())?;
-    let canon = wesley_cli_lowering::lower_ir(&ir).map_err(|_| invalid_declaration())?;
+    if let Some((command, mode)) = generated::parse(args) {
+        return dispatch(command, mode);
+    }
     let words: Vec<_> = args
         .iter()
         .map(String::as_str)
-        .filter(|s| !matches!(*s, "--human" | "--humanize"))
+        .filter(|s| !generated::human_flag(s))
         .collect();
     let usage_error = || Failure("usage", "run slaps --help for supported commands".into());
-    let lookup = |name: &str| {
-        canon
-            .commands
-            .iter()
-            .find(|cmd| cmd.path == [name])
-            .ok_or_else(usage_error)
-    };
     let message = match words.as_slice() {
         ["--schema"] => super::machine(json!({
             "event": "schema",
@@ -49,9 +59,9 @@ pub(super) fn run(args: &[String], human: bool) -> Result<u8, Failure> {
         })),
         ["--help"] | [_, "--help"] => {
             if let [name, _] = words.as_slice() {
-                lookup(name)?;
+                generated::lookup(name).ok_or_else(usage_error)?;
             }
-            let usage = usage(&canon)?;
+            let usage = usage()?;
             if human {
                 usage
             } else {
@@ -63,29 +73,20 @@ pub(super) fn run(args: &[String], human: bool) -> Result<u8, Failure> {
                 }))
             }
         }
-        [name] => return dispatch(&canon, lookup(name)?, human),
         _ => return Err(usage_error()),
     };
     Ok(super::deliver(Ok(message), human))
 }
 
-fn dispatch(canon: &CanonV1, command: &CommandSpec, human: bool) -> Result<u8, Failure> {
-    if human && !command.flags.iter().any(|flag| flag.long == "--human") {
-        return Err(invalid_declaration());
-    }
-    let handler = match command.args_type.as_str() {
-        "FrontierArgs" => frontier,
-        "ReplayArgs" => replay,
-        _ => return Err(invalid_declaration()),
-    };
+fn dispatch(command: &generated::Command, human: bool) -> Result<u8, Failure> {
+    let execute = handler(command)?.execute;
     #[cfg(unix)]
     {
-        super::receipt::record(canon, command, human, handler)
+        super::receipt::record(command, human, execute)
     }
     #[cfg(not(unix))]
     {
-        let _ = canon;
-        let result = super::read_input().and_then(|bytes| handler(&bytes, human));
+        let result = super::read_input().and_then(|bytes| execute(&bytes, human));
         Ok(super::deliver(result.map(|(text, _)| text), human))
     }
 }

@@ -1,12 +1,14 @@
 //! Keep Parley-vous bookkeeping separate from the public SLAPS streams.
-use super::Failure;
+use super::{
+    Failure,
+    generated::{self, Command},
+};
 use parley_vous::{
     Adapter,
-    bridge::{EmitOutcome, EndOutcome, Host, InputOutcome, StartOutcome},
+    bridge::{DeclaredType, EmitOutcome, EndOutcome, Host, InputOutcome, StartOutcome},
     port::{StreamError, StreamName, Streams},
 };
 use serde_json::{Value, json};
-use wesley_cli_canon::{CanonV1, CommandSpec};
 
 // SLAPS owns stdout and stderr, including their write failure semantics.
 // Only the receipt and its optional history copy leave this adapter.
@@ -21,21 +23,18 @@ fn unavailable() -> Failure {
     Failure("io", "could not record invocation".into())
 }
 
-fn declaration(canon: &CanonV1, command: &CommandSpec) -> Result<Value, Failure> {
-    let schema: Value =
+fn declaration(command: &Command) -> Result<Vec<u8>, Failure> {
+    let schema =
         serde_json::from_str(include_str!("../schemas/summary.json")).map_err(|_| unavailable())?;
-    Ok(json!({
-        "tool": canon.tool.name,
-        "version": canon.tool.version,
-        "commands": [{
-            "name": command.id, "intent": command.intent,
-            "effects": {
-                "reads": ["stdin"], "writes": [],
-                "idempotent":command.idempotent, "network":command.network
-            },
-            "secrets": [], "emits": [{"id":"slaps.summary","version":"1.0.0","schema":schema}]
-        }]
-    }))
+    let summary = DeclaredType {
+        id: "slaps.summary".into(),
+        version: "1.0.0".into(),
+        schema: Some(schema),
+    };
+    let tool = command
+        .declaration(&["stdin"], &[], generated::summary(summary), |_| None)
+        .ok_or_else(unavailable)?;
+    serde_json::to_vec(&tool).map_err(|_| unavailable())
 }
 
 fn evidence(result: &Result<(String, Value), Failure>) -> Value {
@@ -54,8 +53,7 @@ fn evidence(result: &Result<(String, Value), Failure>) -> Value {
 }
 
 pub(super) fn record(
-    canon: &CanonV1,
-    command: &CommandSpec,
+    command: &Command,
     human: bool,
     execute: impl FnOnce(&[u8], bool) -> Result<(String, Value), Failure>,
 ) -> Result<u8, Failure> {
@@ -69,13 +67,13 @@ pub(super) fn record(
         randomness: native.randomness,
     };
     let config = json!({
-        "argv": [&command.id],
+        "argv": [command.id],
         "inputs": [{"path":"-","role":"stdin"}],
         "resolved": {"command": command.id, "human": human}
     });
     let bytes = bridge.start(
         &mut host,
-        declaration(canon, command)?.to_string().as_bytes(),
+        &declaration(command)?,
         config.to_string().as_bytes(),
     );
     let start: StartOutcome = serde_json::from_slice(&bytes).map_err(|_| unavailable())?;
