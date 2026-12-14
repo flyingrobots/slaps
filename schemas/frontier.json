@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:slaps:frontier:1.0.0",
+  "type": "object",
+  "properties": {
+    "event": {
+      "const": "frontier"
+    },
+    "_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "const": "slaps.frontier"
+        },
+        "version": {
+          "const": "1.0.0"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "ready": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9._#:/-]+$",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "maxItems": 4096,
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "event",
+    "_schema",
+    "ready"
+  ],
+  "additionalProperties": false
+}

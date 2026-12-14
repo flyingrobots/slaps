@@ -1,0 +1,9 @@
+{
+  "tasks": [
+    {"id": "build", "predecessors": []},
+    {"id": "check", "predecessors": ["build"]},
+    {"id": "test", "predecessors": ["build"]},
+    {"id": "publish", "predecessors": ["check", "test"]}
+  ],
+  "completed": ["build"]
+}

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:slaps:plan:1.0.0",
+  "type": "object",
+  "properties": {
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._#:/-]+$",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "predecessors": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9._#:/-]+$",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "maxItems": 4096,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "predecessors"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 4096,
+      "uniqueItems": true
+    },
+    "completed": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9._#:/-]+$",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "maxItems": 4096,
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "tasks",
+    "completed"
+  ],
+  "additionalProperties": false
+}
