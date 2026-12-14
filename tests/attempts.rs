@@ -66,7 +66,7 @@ fn only_retry_completion_unlocks_the_successor() {
     ]);
     assert_eq!(state.eligible(), ["lint", "test"]);
     assert_eq!(state.history("build"), [failure, completion]);
-    assert!(state.rejections().is_empty());
+    assert_eq!(state.rejections(), []);
 }
 
 #[test]
@@ -228,5 +228,55 @@ fn snapshot_completions_are_final_and_unknown_tasks_stay_outside_the_plan() {
             (unknown, Rejection::UnknownTask)
         ]
     );
-    assert!(state.eligible().is_empty());
+    assert_eq!(state.eligible(), Vec::<String>::new());
+}
+
+#[test]
+fn failed_attempt_cannot_be_completed_by_a_late_update() {
+    let failure = event(2, BUILD, Phase::Failed);
+    let late = event(3, BUILD, Phase::Completed);
+    let state = replay(&[event(1, BUILD, Phase::Requested), failure, late]);
+    assert_eq!(state.rejections(), [(late, Rejection::Terminal)]);
+    assert_eq!(state.history("build"), [failure]);
+    assert_eq!(state.eligible(), ["lint"]);
+}
+
+#[test]
+fn excess_deliveries_reject_the_entire_log() {
+    use slaps::attempts::{MAX_EVENTS, ReduceError};
+    let plan = Plan::from_json(br#"{"tasks":[],"completed":[]}"#).expect("valid plan");
+    let events = vec![event(1, BUILD, Phase::Requested); MAX_EVENTS + 1];
+    assert_eq!(
+        reduce(&plan, Revision(5), &events),
+        Err(ReduceError::TooManyEvents)
+    );
+}
+
+#[test]
+fn completion_of_last_parent_allows_a_new_request_in_the_same_log() {
+    let plan = Plan::from_json(
+        br#"{"tasks":[
+        {"id":"test","predecessors":["build","lint"]},
+        {"id":"lint","predecessors":[]},
+        {"id":"build","predecessors":[]}
+    ],"completed":["lint"]}"#,
+    )
+    .expect("valid plan");
+    let child = event(
+        3,
+        Attempt {
+            task: "test",
+            action: Action(50),
+            ..BUILD
+        },
+        Phase::Requested,
+    );
+    let events = [
+        event(1, BUILD, Phase::Requested),
+        event(2, BUILD, Phase::Completed),
+        child,
+    ];
+    let state = reduce(&plan, Revision(5), &events).expect("valid plan");
+    assert_eq!(state.history("test"), [child]);
+    assert_eq!(state.eligible(), Vec::<String>::new());
 }
