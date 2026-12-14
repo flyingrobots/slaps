@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "revision": 7,
+  "plan": {
+    "tasks": [
+      {"id": "prepare", "predecessors": []},
+      {"id": "build", "predecessors": ["prepare"]},
+      {"id": "check", "predecessors": ["build"]},
+      {"id": "docs", "predecessors": []},
+      {"id": "lint", "predecessors": []},
+      {"id": "test", "predecessors": []}
+    ],
+    "completed": ["prepare"]
+  },
+  "resources": [
+    {"name": "runner", "kind": "pool", "capacity": 2, "used": 1},
+    {"name": "index", "kind": "lock", "held": true}
+  ],
+  "requirements": [
+    {"task": "check", "resource": "runner", "units": 1},
+    {"task": "lint", "resource": "index", "units": 1},
+    {"task": "test", "resource": "runner", "units": 1}
+  ],
+  "event_count": 4,
+  "events": [
+    {"id": 20, "revision": 7, "task": "build", "number": 1, "action": 42, "phase": "requested"},
+    {"id": 30, "revision": 7, "task": "build", "number": 1, "action": 42, "phase": "running"},
+    {"id": 10, "revision": 7, "task": "build", "number": 1, "action": 42, "phase": "waiting"},
+    {"id": 40, "revision": 7, "task": "build", "number": 1, "action": 42, "phase": "completed"}
+  ]
+}
