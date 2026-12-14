@@ -32,6 +32,6 @@ _Listing 3. Print human-readable help and the JSON schemas without installing SL
 
 In Rust, decode a snapshot with `slaps::Plan::from_json` and pass the borrowed plan to `slaps::ready`. Run `cargo test --workspace --locked --offline` to exercise both interfaces.
 
-Read the [input limits and offline replay example](docs/README.md) before integrating SLAPS with another tool.
+On Unix, each `frontier` or `replay` execution writes a local Parley-vous receipt. Read about [input limits, replay and optional shared history](docs/README.md) before integrating SLAPS with another tool.
 
 [Track issues](https://github.com/flyingrobots/slaps/issues) · [Apache 2.0 license](LICENSE)

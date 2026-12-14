@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:slaps:summary:1.0.0",
+  "type": "object",
+  "required": ["event", "_schema", "counts"],
+  "properties": {
+    "event": { "const": "result" },
+    "_schema": { "const": { "id": "slaps.summary", "version": "1.0.0" } },
+    "counts": {
+      "type": "object",
+      "oneOf": [
+        {
+          "required": ["ready"],
+          "properties": { "ready": { "type": "integer", "minimum": 0 } },
+          "additionalProperties": false
+        },
+        {
+          "required": ["selected", "unresolved"],
+          "properties": {
+            "selected": { "type": "integer", "minimum": 0 },
+            "unresolved": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

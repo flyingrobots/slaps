@@ -845,6 +845,7 @@ dependencies = [
 name = "slaps"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "jsonschema",
  "parley-vous",
  "proptest",
@@ -852,6 +853,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "wesley-cli-canon",
  "wesley-cli-lowering",
  "wesley-core",
 ]

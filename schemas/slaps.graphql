@@ -1,0 +1,29 @@
+directive @cliTool(name: String!, version: String!, intent: String!) on SCHEMA
+directive @cliCommand(name: String!, intent: String!, idempotent: Boolean!, network: Boolean!) on INPUT_OBJECT
+directive @flag(name: String!) on INPUT_FIELD_DEFINITION
+
+schema @cliTool(name: "slaps", version: "0.1.0", intent: "Inspect a local precedence graph.") {
+  query: Query
+}
+
+type Query {
+  version: String!
+}
+
+input FrontierArgs @cliCommand(
+  name: "frontier"
+  intent: "Read one JSON object containing tasks and completed IDs from stdin."
+  idempotent: true
+  network: false
+) {
+  human: Boolean! = false @flag(name: "--human")
+}
+
+input ReplayArgs @cliCommand(
+  name: "replay"
+  intent: "Recover the next batch and unresolved actions from one offline record."
+  idempotent: true
+  network: false
+) {
+  human: Boolean! = false @flag(name: "--human")
+}

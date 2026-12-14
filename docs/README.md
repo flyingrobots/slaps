@@ -15,7 +15,7 @@ The [plan schema](../schemas/plan.json) describes the JSON shape. The library al
 
 A successful command exits with status 0 and prints one JSON Lines record on standard output. The [frontier record](../schemas/frontier.json) lists ready IDs in ascending ASCII order. An empty graph and a fully completed graph both return an empty array. Readiness alone grants no permission to act. The caller must account for work already in progress and any resource restrictions.
 
-Use `--human` or `--humanize` for plain text help, task IDs or diagnostics. The default `--help` and `--schema` responses include the [published schemas](../schemas). The schema command always returns JSON.
+Use `--human` or `--humanize` for plain text help, task IDs or diagnostics. Run `slaps --help`, `slaps frontier --help` or `slaps replay --help` to see usage and the [public stream schemas](../schemas) in one JSON record. The `--schema` option always returns JSON. At startup Rust lowers the [embedded Wesley declaration](../schemas/slaps.graphql) to Wesley IR and then CLI canon. Command lookup, handler selection and help use that declaration. No JavaScript or Python runtime is required.
 
 On invalid arguments, invalid input or a read failure, the CLI exits with status 2 and sends one [error record](../schemas/error.json) to standard error in machine mode. Standard output stays empty. Inspect `code` to distinguish `usage`, `too_large`, `invalid_input`, `invalid_plan` and `io`. A failed standard output write exits with status 1. Discard any incomplete output.
 
@@ -55,3 +55,25 @@ The current `requested`, `running`, `waiting` and `failed` actions remain unreso
 A torn JSON object, mismatched count, rejected event or inconsistent schedule returns `invalid_input` with no proposal. Reconcile the evidence before proceeding. A valid older snapshot or a rewritten log with a matching count can pass. The caller must verify freshness, completeness, plan identity and occupancy independently. This experiment tests replay from a supplied file. It provides no durable writer, crash-safe publication or guarantee about external effects.
 
 The [formal specification](https://github.com/flyingrobots/TASKS/blob/main/docs/formal-spec.md) describes the wider runtime. During a pilot, log operator suggestions separately. Defer UI changes to the retrospective.
+
+## Inspect an invocation
+
+On Unix, the native Parley-vous writer records each `frontier` and `replay` execution in machine and human mode. Look in `.parley-vous/receipts/` under the working directory. If local placement fails, the writer can use a directory specific to the working directory under `$XDG_STATE_HOME/parley-vous/` or `$HOME/.local/state/parley-vous/`. Discovery, rejected arguments, library calls and non-Unix builds produce no receipts.
+
+To try shared history on Unix, start at the repository root after fetching dependencies. Use a private directory for the history copy.
+
+```sh
+history_dir=$(mktemp -d)
+PARLEY_VOUS_HISTORY="${history_dir:?}" cargo run --quiet --locked --offline -- frontier < examples/diamond.json
+cat "${history_dir:?}"/*.jsonl
+```
+
+_Listing 3. Inspect one run in the shared history. The diamond should report two ready tasks and exit successfully._
+
+Match records by `run` and order them by `seq`. The head identifies the command and resolved human mode. The [result summary](../schemas/summary.json) counts ready tasks or selected tasks and unresolved actions. An error records a category such as `slaps.invalid_input`. Check the terminal `end.status` even if a result exists. A missing end leaves completion uncertain. The [reader test](../tests/evidence.rs) shows how to query the history segments from another Rust process.
+
+The writer records a SHA-256 digest of complete, in-limit stdin, including malformed input, and derives the invocation identity at settlement. It leaves unreadable or oversized input without a complete digest. SLAPS omits raw input, task IDs and diagnostic text from the decision evidence. Keep both copies private. They can disclose filesystem paths, timing, counts and equality with a known input. Retain the original snapshot separately for replay.
+
+Set `PARLEY_VOUS_HISTORY` to an absolute directory to request daily JSON Lines segments, or to `off` to disable the copy. With no setting, Parley-vous only uses an existing history directory under the state directory (`parley-vous/history`). History is optional. Check the files for delivery because adapter warnings stay off the public streams.
+
+If the writer cannot start, SLAPS reports `io` and exits 2. A receipt failure during finalization can also produce `io` after stdout was written. Discard output on a nonzero exit. If the command itself fails, its original status and diagnostic take precedence. These records provide local observations with no guarantee of crash recovery or external execution.

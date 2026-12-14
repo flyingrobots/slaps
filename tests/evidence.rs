@@ -63,6 +63,19 @@ fn check_run(root: &Path, command: &str, status: u8, forbidden: &str) -> Vec<Val
     receipt
 }
 
+fn counts(receipt: &[Value]) -> &Value {
+    let summary = receipt
+        .iter()
+        .find(|line| line["event"] == "result")
+        .unwrap();
+    let schema = serde_json::from_str(include_str!("../schemas/summary.json")).unwrap();
+    jsonschema::validator_for(&schema)
+        .unwrap()
+        .validate(summary)
+        .unwrap();
+    &summary["counts"]
+}
+
 #[test]
 fn human_replay_needs_no_history_or_home() {
     let work = tempfile::tempdir().unwrap();
@@ -75,11 +88,7 @@ fn human_replay_needs_no_history_or_home() {
     assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
     assert_eq!(out.stdout, b"Revision 7\nSelected check\nSelected docs\n");
     let receipt = check_run(work.path(), "replay", 0, "build");
-    let summary = receipt
-        .iter()
-        .find(|line| line["event"] == "result")
-        .unwrap();
-    assert_eq!(summary["counts"], json!({"selected":2,"unresolved":0}));
+    assert_eq!(counts(&receipt), &json!({"selected":2,"unresolved":0}));
     assert!(!work.path().join("history").exists());
 }
 
@@ -88,7 +97,7 @@ fn malformed_plan_records_failure_without_input() {
     let work = tempfile::tempdir().unwrap();
     let out = invoke(work.path(), &["frontier"], "{secret-marker", true);
     assert_eq!(out.status.code(), Some(2));
-    assert!(out.stdout.is_empty());
+    assert_eq!(out.stdout, Vec::<u8>::new());
     assert_eq!(
         serde_json::from_slice::<Value>(&out.stderr).unwrap()["code"],
         "invalid_input"
@@ -119,11 +128,7 @@ fn fresh_reader_finds_the_successful_frontier_in_history() {
         json!(["private-task"])
     );
     let receipt = check_run(work.path(), "frontier", 0, "private-task");
-    let summary = receipt
-        .iter()
-        .find(|line| line["event"] == "result")
-        .unwrap();
-    assert_eq!(summary["counts"], json!({"ready":1}));
+    assert_eq!(counts(&receipt), &json!({"ready":1}));
     let settled = receipt
         .iter()
         .find(|line| line["event"] == "receipt.inputs")
@@ -187,5 +192,7 @@ fn query_history(history: &Path) {
         .unwrap()
         .query(&request, &options)
         .unwrap();
-    assert!(matches!(answer, QueryOutcome::Answered(a) if a.status == 0));
+    assert!(matches!(answer, QueryOutcome::Answered(a) if a.status == 0
+        && a.ranking.outcomes.len() == 1
+        && a.ranking.outcomes.values().next() == Some(&parley_vous::read::Outcome::Succeeded)));
 }
