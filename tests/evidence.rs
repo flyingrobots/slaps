@@ -74,7 +74,12 @@ fn human_replay_needs_no_history_or_home() {
     );
     assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
     assert_eq!(out.stdout, b"Revision 7\nSelected check\nSelected docs\n");
-    check_run(work.path(), "replay", 0, "build");
+    let receipt = check_run(work.path(), "replay", 0, "build");
+    let summary = receipt
+        .iter()
+        .find(|line| line["event"] == "result")
+        .unwrap();
+    assert_eq!(summary["counts"], json!({"selected":2,"unresolved":0}));
     assert!(!work.path().join("history").exists());
 }
 
@@ -89,6 +94,11 @@ fn malformed_plan_records_failure_without_input() {
         "invalid_input"
     );
     let receipt = check_run(work.path(), "frontier", 2, "secret-marker");
+    let error = receipt
+        .iter()
+        .find(|line| line["event"] == "error")
+        .unwrap();
+    assert_eq!(error["code"], "slaps.invalid_input");
     assert_eq!(
         records(&work.path().join("history"), "secret-marker"),
         receipt
@@ -109,6 +119,20 @@ fn fresh_reader_finds_the_successful_frontier_in_history() {
         json!(["private-task"])
     );
     let receipt = check_run(work.path(), "frontier", 0, "private-task");
+    let summary = receipt
+        .iter()
+        .find(|line| line["event"] == "result")
+        .unwrap();
+    assert_eq!(summary["counts"], json!({"ready":1}));
+    let settled = receipt
+        .iter()
+        .find(|line| line["event"] == "receipt.inputs")
+        .unwrap();
+    assert_eq!(
+        settled["inputs"],
+        json!([{"path":"-", "role":"stdin", "sha256":"9b4dcca2414f3e0702b2fa9050bc59ecbe453c737fcaa196be3bf0c04ce81c69"}])
+    );
+    assert!(settled["inv"].is_string());
     let history = work.path().join("history");
     assert_eq!(records(&history, "private-task"), receipt);
     let reader = tempfile::tempdir().unwrap();
