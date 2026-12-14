@@ -7,7 +7,18 @@ use slaps::{DecodeError, MAX_BYTES, Plan, ready};
 use std::io::{self, Read, Write};
 use std::process::ExitCode;
 
-const USAGE: &str = "slaps frontier < plan.json\nRead one JSON object containing tasks and completed IDs from stdin.\nslaps replay < evidence.json\nRecover the next batch and unresolved actions from one offline record.\nUse --schema to inspect the contracts, --help for help or --human (alias --humanize) for text.";
+mod commands;
+pub mod generated;
+#[cfg(unix)]
+mod receipt;
+
+// Keep the CLI stable across serde_json feature combinations with
+// sorted keys, including nested objects in discovery and replay responses.
+fn machine(mut record: Value) -> String {
+    record.sort_all_objects();
+    record.to_string()
+}
+
 const SCHEMAS: [(&str, &str); 6] = [
     ("frontier", include_str!("../schemas/frontier.json")),
     ("replay", include_str!("../schemas/replay.json")),
@@ -43,8 +54,8 @@ fn read_input() -> Result<Vec<u8>, Failure> {
     Ok(input)
 }
 
-fn frontier(human: bool) -> Result<String, Failure> {
-    let plan = Plan::from_json(&read_input()?).map_err(|error| {
+fn frontier(input: &[u8], human: bool) -> Result<(String, Value), Failure> {
+    let plan = Plan::from_json(input).map_err(|error| {
         let code = if matches!(error, DecodeError::TooLarge) {
             "too_large"
         } else {
@@ -53,47 +64,23 @@ fn frontier(human: bool) -> Result<String, Failure> {
         Failure(code, error.to_string())
     })?;
     let ids = ready(&plan).map_err(|err| Failure("invalid_plan", err.to_string()))?;
+    let counts = json!({"ready": ids.len()});
     if human {
-        return Ok(if ids.is_empty() {
-            "No tasks ready".into()
-        } else {
-            ids.join("\n")
-        });
+        return Ok((
+            if ids.is_empty() {
+                "No tasks ready".into()
+            } else {
+                ids.join("\n")
+            },
+            counts,
+        ));
     }
-    Ok(
-        json!({"event":"frontier","_schema":{"id":"slaps.frontier","version":"1.0.0"},"ready":ids})
-            .to_string(),
-    )
-}
-
-fn run(args: &[String], human: bool) -> Result<String, Failure> {
-    let words: Vec<_> = args
-        .iter()
-        .map(String::as_str)
-        .filter(|s| !matches!(*s, "--human" | "--humanize"))
-        .collect();
-    match words.as_slice() {
-        ["replay"] => replay(human),
-        ["frontier"] => frontier(human),
-        ["--help"] | ["frontier" | "replay", "--help"] if human => Ok(USAGE.into()),
-        ["--help"] | ["frontier" | "replay", "--help"] => Ok(json!({
-            "event": "help",
-            "_schema": {"id": "slaps.help", "version": "1.1.0"},
-            "usage": USAGE,
-            "schemas": schemas()?
-        })
-        .to_string()),
-        ["--schema"] => Ok(json!({
-            "event": "schema",
-            "_schema": {"id": "slaps.schema", "version": "1.1.0"},
-            "schemas": schemas()?
-        })
-        .to_string()),
-        _ => Err(Failure(
-            "usage",
-            "run slaps --help for supported commands".into(),
-        )),
-    }
+    Ok((
+        machine(
+            json!({"event":"frontier","_schema":{"id":"slaps.frontier","version":"1.0.0"},"ready":ids}),
+        ),
+        counts,
+    ))
 }
 
 // Rust's standard output wrapper treats a bad descriptor as a successful
@@ -117,13 +104,12 @@ fn report(Failure(code, message): Failure, human: bool) {
     let line = if human {
         message
     } else {
-        json!({
+        machine(json!({
             "event": "error",
             "_schema": {"id": "slaps.error", "version": "1.0.0"},
             "code": code,
             "message": message
-        })
-        .to_string()
+        }))
     };
     let _ = writeln!(io::stderr().lock(), "{line}");
 }
@@ -133,18 +119,9 @@ fn main() -> ExitCode {
         .skip(1)
         .map(|s| s.to_string_lossy().into_owned())
         .collect();
-    let human = args
-        .iter()
-        .any(|s| matches!(s.as_str(), "--human" | "--humanize"));
-    match run(&args, human) {
-        Ok(message) if emit(&message).is_ok() => ExitCode::SUCCESS,
-        Ok(_) => {
-            report(
-                Failure("io", "could not write standard output".into()),
-                human,
-            );
-            ExitCode::FAILURE
-        }
+    let human = args.iter().any(|s| generated::human_flag(s));
+    match commands::run(&args, human) {
+        Ok(status) => ExitCode::from(status),
         Err(failure) => {
             report(failure, human);
             ExitCode::from(2)
@@ -152,10 +129,27 @@ fn main() -> ExitCode {
     }
 }
 
-fn replay(human: bool) -> Result<String, Failure> {
+fn deliver(result: Result<String, Failure>, human: bool) -> u8 {
+    match result {
+        Ok(message) if emit(&message).is_ok() => 0,
+        Ok(_) => {
+            report(
+                Failure("io", "could not write standard output".into()),
+                human,
+            );
+            1
+        }
+        Err(failure) => {
+            report(failure, human);
+            2
+        }
+    }
+}
+
+fn replay(input: &[u8], human: bool) -> Result<(String, Value), Failure> {
     use slaps::replay::{ReplayError, recover};
 
-    let decision = recover(&read_input()?).map_err(|error| {
+    let decision = recover(input).map_err(|error| {
         let code = if matches!(error, ReplayError::TooLarge) {
             "too_large"
         } else {
@@ -163,6 +157,8 @@ fn replay(human: bool) -> Result<String, Failure> {
         };
         Failure(code, error.to_string())
     })?;
+    let counts =
+        json!({"selected": decision.selected.len(), "unresolved": decision.unresolved.len()});
     if human {
         let mut lines = vec![format!("Revision {}", decision.revision)];
         lines.extend(decision.selected.iter().map(|id| format!("Selected {id}")));
@@ -172,12 +168,14 @@ fn replay(human: bool) -> Result<String, Failure> {
                 event.task, event.number, event.action, event.phase
             ));
         }
-        return Ok(lines.join("\n"));
+        return Ok((lines.join("\n"), counts));
     }
-    Ok(json!({
-        "_schema":{"id":"slaps.replay","version":"1.0.0"},
-        "event":"replay", "revision":decision.revision,
-        "selected":decision.selected, "unresolved":decision.unresolved
-    })
-    .to_string())
+    Ok((
+        machine(json!({
+            "_schema":{"id":"slaps.replay","version":"1.0.0"},
+            "event":"replay", "revision":decision.revision,
+            "selected":decision.selected, "unresolved":decision.unresolved
+        })),
+        counts,
+    ))
 }

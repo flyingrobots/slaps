@@ -10,7 +10,10 @@ use std::{
 };
 
 fn call(args: &[&str], input: &str) -> Output {
+    let work = tempfile::tempdir().unwrap();
     let mut p = Command::new(env!("CARGO_BIN_EXE_slaps"))
+        .env_clear()
+        .current_dir(work.path())
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -133,6 +136,8 @@ fn human_help_is_explicit() {
 
 fn assert_output_failure(stdout: Stdio, human: bool) {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_slaps"));
+    let work = tempfile::tempdir().unwrap();
+    cmd.env_clear().current_dir(work.path());
     if human {
         cmd.arg("--human");
     }

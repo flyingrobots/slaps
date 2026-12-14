@@ -15,7 +15,7 @@ The [plan schema](../schemas/plan.json) describes the JSON shape. The library al
 
 A successful command exits with status 0 and prints one JSON Lines record on standard output. The [frontier record](../schemas/frontier.json) lists ready IDs in ascending ASCII order. An empty graph and a fully completed graph both return an empty array. Readiness alone grants no permission to act. The caller must account for work already in progress and any resource restrictions.
 
-Use `--human` or `--humanize` for plain text help, task IDs or diagnostics. The default `--help` and `--schema` responses include the [published schemas](../schemas). The schema command always returns JSON.
+Use `--human` or `--humanize` for plain text help, task IDs or diagnostics. Run `slaps --help`, `slaps frontier --help` or `slaps replay --help` to see usage and the [public stream schemas](../schemas) in one JSON record. The `--schema` option always returns JSON. SLAPS uses [generated Rust code](../src/generated.rs) for argument parsing, command lookup and the Unix Parley-vous declaration. Running SLAPS requires no Wesley compiler, JavaScript or Python runtime.
 
 On invalid arguments, invalid input or a read failure, the CLI exits with status 2 and sends one [error record](../schemas/error.json) to standard error in machine mode. Standard output stays empty. Inspect `code` to distinguish `usage`, `too_large`, `invalid_input`, `invalid_plan` and `io`. A failed standard output write exits with status 1. Discard any incomplete output.
 
@@ -55,3 +55,43 @@ The current `requested`, `running`, `waiting` and `failed` actions remain unreso
 A torn JSON object, mismatched count, rejected event or inconsistent schedule returns `invalid_input` with no proposal. Reconcile the evidence before proceeding. A valid older snapshot or a rewritten log with a matching count can pass. The caller must verify freshness, completeness, plan identity and occupancy independently. This experiment tests replay from a supplied file. It provides no durable writer, crash-safe publication or guarantee about external effects.
 
 The [formal specification](https://github.com/flyingrobots/TASKS/blob/main/docs/formal-spec.md) describes the wider runtime. During a pilot, log operator suggestions separately. Defer UI changes to the retrospective.
+
+## Inspect an invocation
+
+On Unix, the native Parley-vous writer records each `frontier` and `replay` execution in machine and human mode. Look in `.parley-vous/receipts/` under the working directory. If local placement fails, the writer can use a directory specific to the working directory under `$XDG_STATE_HOME/parley-vous/` or `$HOME/.local/state/parley-vous/`. Discovery, rejected arguments, library calls and non-Unix builds produce no receipts.
+
+Use a **private directory dedicated to Parley-vous history**. Before SLAPS reads standard input, Parley-vous can automatically delete old files named `YYYY-MM-DD.jsonl`, including unrelated files. This can happen even when the command later rejects its input. Keep archives elsewhere. To try shared history on Unix, start at the repository root after fetching dependencies.
+
+```sh
+history_dir=$(mktemp -d)
+PARLEY_VOUS_HISTORY="${history_dir:?}" cargo run --quiet --locked --offline -- frontier < examples/diamond.json
+cat "${history_dir:?}"/*.jsonl
+```
+
+_Listing 3. Inspect one run in the shared history. The diamond should report two ready tasks and exit successfully._
+
+Match records by `run` and order them by `seq`. The head identifies the command and resolved human mode. The [result summary](../schemas/summary.json) counts ready tasks or selected tasks and unresolved actions. An error records a category such as `slaps.invalid_input`. Check the terminal `end.status` even if a result exists. A missing end leaves completion uncertain. The [reader test](../tests/evidence.rs) shows how to query the history segments from another Rust process.
+
+The writer records a SHA-256 digest of complete, in-limit stdin, including malformed input, and derives the invocation identity at settlement. It leaves unreadable or oversized input without a complete digest. SLAPS omits raw input, task IDs and diagnostic text from the decision evidence. Keep both copies private. They can disclose filesystem paths, timing, counts and equality with a known input. Retain the original snapshot separately for replay.
+
+Set `PARLEY_VOUS_HISTORY` to the absolute path of the dedicated directory. When unset, Parley-vous uses an existing `parley-vous/history` directory under the state directory if present. The default retention window spans 14 UTC days including today. Set `PARLEY_VOUS_HISTORY_DAYS` to a whole number from 1 to 36,500 to change the window. Use `PARLEY_VOUS_HISTORY=off` to disable shared history and its cleanup. Check the files for delivery because adapter warnings stay off the public streams.
+
+If the writer cannot start, SLAPS reports `io` and exits 2. A receipt failure during finalization can also produce `io` after stdout was written. Discard output on a nonzero exit. If the command itself fails, its original status and diagnostic take precedence. These records provide local observations with no guarantee of crash recovery or external execution.
+
+## Regenerate the CLI
+
+Edit the [Wesley declaration](../schemas/slaps.graphql). From the repository root, use Cargo and `jq` to run the `wesley-cli-rust` revision pinned in the [Cargo manifest](../Cargo.toml).
+
+```sh
+metadata=$(cargo metadata --locked --format-version 1 | jq -e '.packages[] | select(.name == "wesley-cli-rust")') &&
+  manifest=$(printf '%s' "$metadata" | jq -er '.manifest_path') &&
+  revision=$(printf '%s' "$metadata" | jq -er '.source | split("#")[1]') &&
+  generator="target/wesley-${revision:?}" &&
+  cargo build --locked --manifest-path "${manifest:?}" --bin wesley-cli-rust --target-dir "$generator" &&
+  "$generator/debug/wesley-cli-rust" --parley-vous schemas/slaps.graphql -o src/generated.rs &&
+  cargo test --locked --test generated
+```
+
+_Listing 4. The tests verify the command fingerprint and compare the generated file byte for byte with the pinned generator’s output._
+
+Review and commit the declaration and generated code together. SLAPS supplies the [domain handlers](../src/commands.rs) and [receipt privacy rules](../src/receipt.rs).
