@@ -129,3 +129,37 @@ fn human_help_is_explicit() {
         );
     }
 }
+
+fn assert_output_failure(stdout: Stdio, human: bool) {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_slaps"));
+    if human {
+        cmd.arg("--human");
+    }
+    let out = cmd.arg("--help").stdout(stdout).output().unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    if human {
+        assert_eq!(out.stderr, b"could not write standard output\n");
+    } else {
+        let error = checked(&out.stderr, "error");
+        assert_eq!(error["code"], "io");
+        assert_eq!(error["message"], "could not write standard output");
+    }
+}
+
+#[test]
+fn reports_closed_output_pipe() {
+    for human in [false, true] {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        assert_output_failure(writer.into(), human);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn reports_read_only_output_descriptor() {
+    for human in [false, true] {
+        let file = std::fs::File::open("Cargo.toml").unwrap();
+        assert_output_failure(file.into(), human);
+    }
+}
