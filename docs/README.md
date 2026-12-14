@@ -60,7 +60,7 @@ The [formal specification](https://github.com/flyingrobots/TASKS/blob/main/docs/
 
 On Unix, the native Parley-vous writer records each `frontier` and `replay` execution in machine and human mode. Look in `.parley-vous/receipts/` under the working directory. If local placement fails, the writer can use a directory specific to the working directory under `$XDG_STATE_HOME/parley-vous/` or `$HOME/.local/state/parley-vous/`. Discovery, rejected arguments, library calls and non-Unix builds produce no receipts.
 
-To try shared history on Unix, start at the repository root after fetching dependencies. Use a private directory for the history copy.
+Use a **private directory dedicated to Parley-vous history**. Before SLAPS reads standard input, Parley-vous can automatically delete old files named `YYYY-MM-DD.jsonl`, including unrelated files. This can happen even when the command later rejects its input. Keep archives elsewhere. To try shared history on Unix, start at the repository root after fetching dependencies.
 
 ```sh
 history_dir=$(mktemp -d)
@@ -74,6 +74,6 @@ Match records by `run` and order them by `seq`. The head identifies the command 
 
 The writer records a SHA-256 digest of complete, in-limit stdin, including malformed input, and derives the invocation identity at settlement. It leaves unreadable or oversized input without a complete digest. SLAPS omits raw input, task IDs and diagnostic text from the decision evidence. Keep both copies private. They can disclose filesystem paths, timing, counts and equality with a known input. Retain the original snapshot separately for replay.
 
-Set `PARLEY_VOUS_HISTORY` to an absolute directory to request daily JSON Lines segments, or to `off` to disable the copy. With no setting, Parley-vous only uses an existing history directory under the state directory (`parley-vous/history`). History is optional. Check the files for delivery because adapter warnings stay off the public streams.
+Set `PARLEY_VOUS_HISTORY` to the absolute path of the dedicated directory. When unset, Parley-vous uses an existing `parley-vous/history` directory under the state directory if present. The default retention window spans 14 UTC days including today. Set `PARLEY_VOUS_HISTORY_DAYS` to a whole number from 1 to 36,500 to change the window. Use `PARLEY_VOUS_HISTORY=off` to disable shared history and its cleanup. Check the files for delivery because adapter warnings stay off the public streams.
 
 If the writer cannot start, SLAPS reports `io` and exits 2. A receipt failure during finalization can also produce `io` after stdout was written. Discard output on a nonzero exit. If the command itself fails, its original status and diagnostic take precedence. These records provide local observations with no guarantee of crash recovery or external execution.
