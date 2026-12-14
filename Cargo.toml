@@ -13,6 +13,10 @@ serde_json = "1"
 thiserror = "2"
 
 [dev-dependencies]
+tempfile = "3"
+parley-vous = { git = "https://github.com/flyingrobots/parley-vous.git", rev = "e540b3217ae5bfba3bd0b7ad5826879e1b471ee4" }
+wesley-cli-lowering = { git = "https://github.com/flyingrobots/wesley-cli.git", rev = "4968814752bf6859404def2029c28c9cdb888c0c" }
+wesley-core = { default-features = false, git = "https://github.com/flyingrobots/wesley.git", rev = "80534e29193acc765af2956c33a61d0bdbc12d94" }
 jsonschema = { version = "0.64", default-features = false }
 proptest = { version = "1", default-features = false, features = ["std"] }
 
