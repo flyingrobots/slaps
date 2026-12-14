@@ -97,6 +97,9 @@ fn malformed_plan_records_failure_without_input() {
 
 #[test]
 fn fresh_reader_finds_the_successful_frontier_in_history() {
+    if let Some(history) = std::env::var_os("SLAPS_TEST_READER_HISTORY") {
+        return query_history(Path::new(&history));
+    }
     let work = tempfile::tempdir().unwrap();
     let input = r#"{"tasks":[{"id":"private-task","predecessors":[]}],"completed":[]}"#;
     let out = invoke(work.path(), &["frontier"], input, true);
