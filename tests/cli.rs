@@ -22,6 +22,7 @@ fn call(args: &[&str], input: &str) -> Output {
     }
     p.wait_with_output().unwrap()
 }
+
 fn checked(data: &[u8], event: &str) -> Value {
     let s = std::str::from_utf8(data).unwrap();
     assert_eq!(
@@ -37,6 +38,7 @@ fn checked(data: &[u8], event: &str) -> Value {
     validator.validate(&v).unwrap();
     v
 }
+
 #[test]
 fn frontier_matches_the_library() {
     let input = r#"{"tasks":[{"id":"Z","predecessors":[]},{"id":"A","predecessors":["B"]},{"id":"B","predecessors":[]}],"completed":["B"]}"#;
@@ -47,10 +49,17 @@ fn frontier_matches_the_library() {
     assert_eq!(record["ready"], json!(slaps::ready(&p).unwrap()));
     assert_eq!(record["ready"], json!(["A", "Z"]));
 }
+
 #[test]
 fn rejects_invalid_input_without_partial_stdout() {
     for (args, input, code) in [
         ("frontier", "{", "invalid_input"),
+        ("frontier", "[[],[]]", "invalid_input"),
+        (
+            "frontier",
+            r#"{"tasks":[["A",[]]],"completed":[]}"#,
+            "invalid_input",
+        ),
         (
             "frontier",
             r#"{"tasks":[],"completed":[],"tasks":[]}"#,
@@ -75,10 +84,11 @@ fn rejects_invalid_input_without_partial_stdout() {
     ] {
         let out = call(&[args], input);
         assert_eq!(out.status.code(), Some(2), "{out:?}");
-        assert!(out.stdout.is_empty());
+        assert_eq!(out.stdout, Vec::<u8>::new());
         assert_eq!(checked(&out.stderr, "error")["code"], code);
     }
 }
+
 #[test]
 fn refuses_input_beyond_one_mibibyte() {
     let value = r#"{"tasks":[],"completed":[]}"#;
@@ -87,6 +97,7 @@ fn refuses_input_beyond_one_mibibyte() {
     let out = call(&["frontier"], &(input + " "));
     assert_eq!(checked(&out.stderr, "error")["code"], "too_large");
 }
+
 #[test]
 fn help_and_schema_identify_all_machine_contracts() {
     for (args, event) in [
@@ -105,6 +116,7 @@ fn help_and_schema_identify_all_machine_contracts() {
         }
     }
 }
+
 #[test]
 fn human_help_is_explicit() {
     for option in ["--human", "--humanize"] {

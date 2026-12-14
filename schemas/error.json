@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:slaps:error:1.0.0",
+  "type": "object",
+  "properties": {
+    "event": {
+      "const": "error"
+    },
+    "_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "const": "slaps.error"
+        },
+        "version": {
+          "const": "1.0.0"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "code": {
+      "enum": [
+        "invalid_plan",
+        "invalid_input",
+        "usage",
+        "io",
+        "too_large",
+        "internal"
+      ]
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "event",
+    "_schema",
+    "code",
+    "message"
+  ],
+  "additionalProperties": false
+}

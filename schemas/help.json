@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:slaps:help:1.0.0",
+  "type": "object",
+  "properties": {
+    "event": {
+      "const": "help"
+    },
+    "_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "const": "slaps.help"
+        },
+        "version": {
+          "const": "1.0.0"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "usage": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schemas": {
+      "type": "object",
+      "properties": {
+        "frontier": {
+          "type": "object"
+        },
+        "error": {
+          "type": "object"
+        },
+        "plan": {
+          "type": "object"
+        },
+        "help": {
+          "type": "object"
+        },
+        "schema": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "frontier",
+        "error",
+        "plan",
+        "help",
+        "schema"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "event",
+    "_schema",
+    "usage",
+    "schemas"
+  ],
+  "additionalProperties": false
+}
