@@ -21,7 +21,16 @@ _Listing 2. Both branches can start immediately._
 
 Add `check` to `completed` and run the command again. Only `test` remains ready. Once you also add `test`, the command returns `publish`. A branch in another component can advance independently throughout.
 
-Use `slaps --human --help` for text or `slaps --schema` for the machine contracts. In Rust, decode a snapshot with `slaps::Plan::from_json` and pass the borrowed plan to `slaps::ready`. Run `cargo test --workspace --locked --offline` to exercise both interfaces.
+To inspect the CLI from the same checkout, run both commands.
+
+```sh
+cargo run --quiet --locked --offline -- --human --help
+cargo run --quiet --locked --offline -- --schema
+```
+
+_Listing 3. Print human-readable help and the JSON schemas without installing SLAPS._
+
+In Rust, decode a snapshot with `slaps::Plan::from_json` and pass the borrowed plan to `slaps::ready`. Run `cargo test --workspace --locked --offline` to exercise both interfaces.
 
 Read the [input limits and recovery plan](docs/README.md) before integrating SLAPS with another tool.
 
